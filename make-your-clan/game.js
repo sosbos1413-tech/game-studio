@@ -36,6 +36,13 @@
       trendEndsAt: 0,
       trendNextAt: Date.now() + D.trend.intervalMs,
       soundOn: true,
+      perks: { income: 0, click: 0, trendDuration: 0, offline: 0, subs: 0 },
+      buffs: [],
+      pendingDecision: null,
+      lastDecisionId: null,
+      decisionsDone: {},
+      decisionLog: [],
+      nextDecisionAt: Date.now() + D.decisions.firstDelayMs,
       savedAt: Date.now()
     };
   }
@@ -97,14 +104,27 @@
     return def.cost * Math.pow(D.upgrade.costGrowth, level);
   }
 
-  // مضاعف عام: بونص البيت + بونص الأهداف الدائم
+  // مزايا القرارات الدائمة (قد تكون سالبة). لا ينزل العامل عن 0.1
+  function perk(key) { return state.perks[key] || 0; }
+  function perkFactor(key) { return Math.max(0.1, 1 + perk(key)); }
+
+  // تأثيرات القرارات المؤقتة: نجمع كل التأثيرات الفعّالة
+  function buffFactor(key) {
+    var now = Date.now();
+    var sum = 0;
+    state.buffs.forEach(function (b) { if (b.endsAt > now) sum += (b[key] || 0); });
+    return Math.max(0.1, 1 + sum);
+  }
+
+  // مضاعف عام: بونص البيت + بونص الأهداف الدائم + ميزة دخل القرارات
+  // (مشترك بين دخل الأعضاء وقيمة الضغطة)
   function globalMultiplier() {
     var m = 1 + D.house[state.houseIndex].incomeBonus;
     var bonus = 0;
     D.goals.forEach(function (g) {
       if (state.goalsClaimed[g.id]) bonus += g.permanentIncomeBonus;
     });
-    return m * (1 + bonus);
+    return m * (1 + bonus) * perkFactor('income');
   }
 
   function trendActive() {
@@ -120,14 +140,14 @@
   }
 
   function totalRates() {
-    var g = globalMultiplier();
+    var g = globalMultiplier() * buffFactor('income');
     var money = 0, subs = 0;
     D.members.forEach(function (def) {
       var r = memberRates(def);
       money += r.money;
       subs += r.subs;
     });
-    return { money: money * g, subs: subs * g };
+    return { money: money * g, subs: subs * g * perkFactor('subs') };
   }
 
   function clickMultiplier() {
@@ -137,7 +157,7 @@
   }
 
   function clickValue() {
-    var m = clickMultiplier() * globalMultiplier();
+    var m = clickMultiplier() * globalMultiplier() * perkFactor('click') * buffFactor('click');
     return { money: D.baseClick.money * m, subs: D.baseClick.subs * m };
   }
 
@@ -187,6 +207,14 @@
         if (typeof base.rivalSubs[r.id] !== 'number') base.rivalSubs[r.id] = r.subs;
       });
       if (!base.goalsClaimed) base.goalsClaimed = {};
+      // حقول القرارات: حفظات قديمة ما فيها هذي الحقول
+      Object.keys(freshState().perks).forEach(function (k) {
+        if (typeof base.perks[k] !== 'number') base.perks[k] = 0;
+      });
+      if (!Array.isArray(base.buffs)) base.buffs = [];
+      if (!Array.isArray(base.decisionLog)) base.decisionLog = [];
+      if (!base.decisionsDone || typeof base.decisionsDone !== 'object') base.decisionsDone = {};
+      if (base.pendingDecision && !eventById(base.pendingDecision)) base.pendingDecision = null;
       return base;
     } catch (e) {
       return null;
@@ -228,20 +256,23 @@
     click:    function () { beep(420 + Math.random() * 60, 0.07, 'triangle', 0.05); },
     buy:      function () { beep(620, 0.12, 'square', 0.05); setTimeout(function () { beep(880, 0.14, 'square', 0.05); }, 90); },
     goal:     function () { [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { beep(f, 0.26, 'sine', 0.07); }, i * 130); }); },
-    trend:    function () { beep(300, 0.2, 'sawtooth', 0.04); setTimeout(function () { beep(500, 0.25, 'sawtooth', 0.04); }, 150); }
+    trend:    function () { beep(300, 0.2, 'sawtooth', 0.04); setTimeout(function () { beep(500, 0.25, 'sawtooth', 0.04); }, 150); },
+    decision: function () { beep(660, 0.1, 'sine', 0.06); setTimeout(function () { beep(990, 0.18, 'sine', 0.06); }, 110); }
   };
 
   /* ========== النوافذ ========== */
+  var MODALS = ['offlineModal', 'goalModal', 'settingsModal', 'confirmModal', 'decisionModal'];
+
   function openModal(id) {
     $('modalRoot').hidden = false;
-    ['offlineModal', 'goalModal', 'settingsModal', 'confirmModal'].forEach(function (m) {
+    MODALS.forEach(function (m) {
       $(m).hidden = (m !== id);
     });
   }
 
   function closeModal() {
     $('modalRoot').hidden = true;
-    ['offlineModal', 'goalModal', 'settingsModal', 'confirmModal'].forEach(function (m) {
+    MODALS.forEach(function (m) {
       $(m).hidden = true;
     });
     if (pendingGoals.length) showNextGoal();
@@ -334,13 +365,18 @@
     var capped = Math.min(away, D.offline.maxHours * 3600);
 
     // الترند لا يُحتسب وأنت غايب
+    // والتأثيرات المؤقتة (بنوس/عقوبات القرارات) كذلك
     var saved = state.trendSpecialty;
+    var savedBuffs = state.buffs;
     state.trendSpecialty = null;
+    state.buffs = [];
     var rates = totalRates();
     state.trendSpecialty = saved;
+    state.buffs = savedBuffs;
 
-    var money = rates.money * capped * D.offline.rate;
-    var subs = rates.subs * capped * D.offline.rate;
+    var rate = Math.max(0, D.offline.rate + perk('offline'));
+    var money = rates.money * capped * rate;
+    var subs = rates.subs * capped * rate;
     if (money < 1 && subs < 1) return;
 
     state.money += money;
@@ -373,7 +409,7 @@
     if (!state.trendSpecialty && now >= state.trendNextAt) {
       var specialties = D.members.map(function (m) { return m.specialty; });
       state.trendSpecialty = specialties[Math.floor(Math.random() * specialties.length)];
-      state.trendEndsAt = now + D.trend.durationMs;
+      state.trendEndsAt = now + D.trend.durationMs * perkFactor('trendDuration');
       state.trendNextAt = now + D.trend.intervalMs;
       builtPanel = '';
       sfx.trend();
@@ -386,6 +422,315 @@
       $('trendTimer').textContent = Math.ceil((state.trendEndsAt - now) / 1000);
     } else {
       $('trendBanner').hidden = true;
+    }
+  }
+
+  /* ========== القرارات ========== */
+  function eventById(id) {
+    var list = D.decisions.events;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function esc(t) {
+    return String(t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // "ثواني الدخل": كم فلوس تساوي X ثانية من دخلك. لو ما عندك أعضاء بعد، نفترض ضغطتين بالثانية
+  function refIncome() {
+    return Math.max(totalRates().money, clickValue().money * 2);
+  }
+
+  function choiceCost(ch) {
+    return ch.cost ? Math.ceil(refIncome() * ch.cost.incomeSecs) : 0;
+  }
+
+  function pct(n) { return ltr((n >= 0 ? '+' : '-') + Math.round(Math.abs(n) * 100) + '%'); }
+
+  function durText(ms) {
+    if (ms % 60000 === 0) return plural(ms / 60000, 'دقيقة', 'دقيقتين', 'دقائق');
+    return Math.round(ms / 1000) + ' ثانية';
+  }
+
+  function eligibleDecisions() {
+    return D.decisions.events.filter(function (e) {
+      if (e.once && state.decisionsDone[e.id]) return false;
+      if (state.subs < (e.minSubs || 0)) return false;
+      if (e.needsMember && slotsUsed() === 0) return false;
+      return true;
+    });
+  }
+
+  function pickDecision() {
+    var list = eligibleDecisions();
+    if (!list.length) return null;
+    // قرارات الطريق تتقدم على غيرها
+    var paths = list.filter(function (e) { return e.path; });
+    if (paths.length) return paths[0];
+    // لا نكرر نفس القرار مرتين ورا بعض
+    var pool = list.filter(function (e) { return e.id !== state.lastDecisionId; });
+    if (!pool.length) pool = list;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function scheduleNextDecision() {
+    var d = D.decisions;
+    state.nextDecisionAt = Date.now() + d.minGapMs + Math.random() * (d.maxGapMs - d.minGapMs);
+  }
+
+  function updateDecisions() {
+    var now = Date.now();
+
+    // نظّف التأثيرات المنتهية
+    var live = state.buffs.filter(function (b) { return b.endsAt > now; });
+    if (live.length !== state.buffs.length) state.buffs = live;
+
+    if (!state.pendingDecision && now >= state.nextDecisionAt) {
+      var ev = pickDecision();
+      if (ev) {
+        state.pendingDecision = ev.id;
+        state.lastDecisionId = ev.id;
+        builtPanel = '';
+        sfx.decision();
+      } else {
+        state.nextDecisionAt = now + 15000;   // ما فيه قرار مناسب الحين، جرّب بعد شوي
+      }
+    }
+
+    renderDecisionBanner();
+    renderBuffStrip();
+    var tabEl = document.querySelector('.tab[data-tab="decisions"]');
+    if (tabEl) tabEl.classList.toggle('has-pending', !!state.pendingDecision);
+    if (!$('decisionModal').hidden && !$('decisionChoices').hidden) refreshDecisionChoices();
+  }
+
+  function renderDecisionBanner() {
+    var ev = state.pendingDecision ? eventById(state.pendingDecision) : null;
+    $('decisionBanner').hidden = !ev;
+    if (ev) $('decisionBannerText').textContent = ev.emoji + ' قرار ينتظرك: ' + ev.title;
+  }
+
+  var lastBuffKey = '';
+  function renderBuffStrip() {
+    var now = Date.now();
+    var strip = $('buffStrip');
+    var html = '';
+    state.buffs.forEach(function (b) {
+      if (b.endsAt <= now) return;
+      var good = ((b.income || 0) + (b.click || 0)) >= 0;
+      html += '<span class="buff-chip ' + (good ? 'is-good' : 'is-bad') + '">' +
+        (good ? '⬆️ ' : '⬇️ ') + esc(b.name) + ' · ' + Math.ceil((b.endsAt - now) / 1000) + '</span>';
+    });
+    if (html !== lastBuffKey) {
+      lastBuffKey = html;
+      strip.innerHTML = html;
+    }
+    strip.hidden = !html;
+  }
+
+  function openDecision() {
+    var ev = state.pendingDecision ? eventById(state.pendingDecision) : null;
+    if (!ev) return;
+    $('decisionEmoji').textContent = ev.emoji;
+    $('decisionTitle').textContent = ev.title;
+    $('decisionText').textContent = ev.text;
+    $('decisionResult').hidden = true;
+    $('decisionChoices').hidden = false;
+    $('decisionLater').hidden = false;
+
+    var box = $('decisionChoices');
+    box.innerHTML = '';
+    ev.choices.forEach(function (ch, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'choice-btn';
+      b.innerHTML = '<span class="choice-label"></span><span class="choice-desc"></span><span class="choice-cost" hidden></span>';
+      b.querySelector('.choice-label').textContent = ch.label;
+      b.querySelector('.choice-desc').textContent = ch.desc || '';
+      b.addEventListener('click', function () { resolveDecision(i); });
+      box.appendChild(b);
+    });
+    refreshDecisionChoices();
+    openModal('decisionModal');
+  }
+
+  // السعر يتغير مع دخلك، والزر يقفل إذا فلوسك ما تكفي
+  function refreshDecisionChoices() {
+    var ev = state.pendingDecision ? eventById(state.pendingDecision) : null;
+    if (!ev) return;
+    var btns = $('decisionChoices').children;
+    ev.choices.forEach(function (ch, i) {
+      var b = btns[i];
+      if (!b) return;
+      var cost = choiceCost(ch);
+      var costEl = b.querySelector('.choice-cost');
+      var short = cost > state.money;
+      costEl.hidden = cost <= 0;
+      costEl.textContent = '💰 يكلّفك ' + fmt(cost) + (short ? ' — فلوسك ما تكفي' : '');
+      b.disabled = short;
+    });
+  }
+
+  function rollOutcome(outcomes) {
+    var r = Math.random();
+    var acc = 0;
+    for (var i = 0; i < outcomes.length; i++) {
+      acc += outcomes[i].chance;
+      if (r < acc) return outcomes[i];
+    }
+    return outcomes[outcomes.length - 1];
+  }
+
+  // يطبّق التأثيرات ويرجّع أسطر تشرح للاعب وش صار بالضبط
+  function applyEffects(fx) {
+    var lines = [];
+    var ref = refIncome();
+
+    if (fx.incomeSecs) {
+      var before = state.money;
+      state.money = Math.max(0, state.money + ref * fx.incomeSecs);
+      var d1 = state.money - before;
+      if (Math.abs(d1) >= 1) lines.push('💰 ' + ltr((d1 >= 0 ? '+' : '-') + fmt(Math.abs(d1))));
+    }
+    if (fx.moneyPct) {
+      var b2 = state.money;
+      state.money = Math.max(0, state.money * (1 + fx.moneyPct));
+      var d2 = state.money - b2;
+      if (Math.abs(d2) >= 1) lines.push('💰 ' + ltr((d2 >= 0 ? '+' : '-') + fmt(Math.abs(d2))));
+    }
+    if (fx.subsPct) {
+      var b3 = state.subs;
+      state.subs = Math.max(0, state.subs * (1 + fx.subsPct));
+      lines.push('👥 ' + pct(fx.subsPct) + ' مشتركين' +
+        (Math.abs(state.subs - b3) >= 1 ? ' (' + ltr((state.subs >= b3 ? '+' : '-') + fmt(Math.abs(state.subs - b3))) + ')' : ''));
+    }
+    if (fx.buff) {
+      var bf = fx.buff;
+      var entry = { name: bf.name, income: bf.income || 0, click: bf.click || 0, endsAt: Date.now() + bf.ms };
+      // نفس التأثير مرتين = نجدّد مدته بدل ما نكدّسه
+      state.buffs = state.buffs.filter(function (x) { return x.name !== bf.name; });
+      state.buffs.push(entry);
+      var parts = [];
+      if (bf.income) parts.push('دخل الأعضاء ' + pct(bf.income));
+      if (bf.click) parts.push('الضغطة ' + pct(bf.click));
+      lines.push('⏱️ ' + bf.name + ': ' + parts.join('، ') + ' لمدة ' + durText(bf.ms));
+    }
+    if (fx.perk) {
+      Object.keys(fx.perk).forEach(function (k) {
+        state.perks[k] = (state.perks[k] || 0) + fx.perk[k];
+        lines.push('⭐ ' + D.decisions.perkLabels[k] + ' ' + pct(fx.perk[k]) + ' دائمًا');
+      });
+    }
+    return lines;
+  }
+
+  function resolveDecision(i) {
+    var ev = state.pendingDecision ? eventById(state.pendingDecision) : null;
+    if (!ev) return;
+    var ch = ev.choices[i];
+    if (!ch) return;
+    var cost = choiceCost(ch);
+    if (cost > state.money) return;        // لا نخصم أكثر من اللي عنده
+
+    var lines = [];
+    if (cost > 0) {
+      state.money -= cost;
+      lines.push('💰 ' + ltr('-' + fmt(cost)));
+    }
+    var out = rollOutcome(ch.outcomes);
+    lines = lines.concat(applyEffects(out.effects || {}));
+
+    state.decisionsDone[ev.id] = (state.decisionsDone[ev.id] || 0) + 1;
+    state.pendingDecision = null;
+    scheduleNextDecision();
+    state.decisionLog.unshift({ title: ev.title, emoji: ev.emoji, choice: ch.label, text: out.text, fx: lines });
+    if (state.decisionLog.length > D.decisions.historyLimit) state.decisionLog.length = D.decisions.historyLimit;
+
+    // اعرض النتيجة
+    $('decisionChoices').hidden = true;
+    $('decisionLater').hidden = true;
+    $('decisionOutcome').textContent = out.text;
+    var ul = $('decisionEffects');
+    ul.innerHTML = '';
+    if (!lines.length) lines.push('ما تغيّر شي');
+    lines.forEach(function (l) {
+      var li = document.createElement('li');
+      li.textContent = l;
+      ul.appendChild(li);
+    });
+    $('decisionResult').hidden = false;
+
+    sfx.buy();
+    builtPanel = '';
+    updateHeader();
+    renderDecisionBanner();
+    renderBuffStrip();
+    checkGoals();
+    save();
+  }
+
+  /* ----- تبويب "قراراتي" ----- */
+  var lastDecisionsHtml = '';
+
+  function buildDecisions() {
+    lastDecisionsHtml = '';
+    $('panel-decisions').innerHTML = '';
+    patchDecisions();
+  }
+
+  function patchDecisions() {
+    var p = $('panel-decisions');
+    var html = '';
+
+    var ev = state.pendingDecision ? eventById(state.pendingDecision) : null;
+    if (ev) {
+      html += '<div class="card pending-card"><div class="card-head">' +
+        '<div class="card-emoji">' + ev.emoji + '</div>' +
+        '<div class="card-info"><div class="card-name">' + esc(ev.title) + '</div>' +
+        '<div class="card-note">ينتظر قرارك</div></div>' +
+        '<button class="card-action" data-open-decision>افتح</button></div></div>';
+    } else {
+      var wait = Math.max(0, Math.ceil((state.nextDecisionAt - Date.now()) / 1000));
+      html += '<p class="empty-note">القرار الجاي بعد حوالي ' + wait + ' ثانية…</p>';
+    }
+
+    // طريقك: المزايا الدائمة
+    var perkRows = '';
+    Object.keys(D.decisions.perkLabels).forEach(function (k) {
+      var v = state.perks[k] || 0;
+      if (Math.abs(v) < 0.0005) return;
+      perkRows += '<li class="' + (v >= 0 ? 'is-good' : 'is-bad') + '"><span>' +
+        esc(D.decisions.perkLabels[k]) + '</span><strong>' + pct(v) + '</strong></li>';
+    });
+    var nextPath = D.decisions.events.filter(function (e) { return e.path && !state.decisionsDone[e.id]; })[0];
+    html += '<div class="card"><div class="card-name">🧭 طريق كلانك</div>' +
+      (perkRows ? '<ul class="perk-list">' + perkRows + '</ul>'
+                : '<div class="card-note" style="margin-top:6px">ما اخترت طريق بعد.</div>') +
+      (nextPath ? '<div class="card-note" style="margin-top:8px">القرار الكبير الجاي: «' + esc(nextPath.title) +
+        '» عند ' + fmt(nextPath.minSubs) + ' مشترك</div>' : '') +
+      '</div>';
+
+    // السجل
+    html += '<div class="card"><div class="card-name">📜 سجل القرارات</div>';
+    if (!state.decisionLog.length) {
+      html += '<div class="card-note" style="margin-top:6px">ما عندك قرارات سابقة.</div>';
+    } else {
+      html += '<ul class="log-list">';
+      state.decisionLog.forEach(function (e) {
+        html += '<li><strong>' + esc(e.emoji || '') + ' ' + esc(e.title) + '</strong>' +
+          '<span class="log-choice">اخترت: ' + esc(e.choice) + '</span>' +
+          '<span class="log-text">' + esc(e.text) + '</span>' +
+          '<span class="log-fx">' + esc((e.fx || []).join('  ·  ')) + '</span></li>';
+      });
+      html += '</ul>';
+    }
+    html += '</div>';
+
+    if (html !== lastDecisionsHtml) {
+      lastDecisionsHtml = html;
+      p.innerHTML = html;
     }
   }
 
@@ -456,6 +801,7 @@
     else if (tab === 'equipment') buildEquipment();
     else if (tab === 'house') buildHouse();
     else if (tab === 'rank') buildRank();
+    else if (tab === 'decisions') buildDecisions();
   }
 
   function cardEl(emoji, name, noteId, actionId) {
@@ -539,9 +885,9 @@
 
       card.classList.remove('is-locked');
       var rates = memberRates(def);
-      var g = globalMultiplier();
+      var g = globalMultiplier() * buffFactor('income');
       noteEl.textContent = 'مستوى ' + s.level + ' · ' +
-        fmtRate(rates.money * g) + ' فلوس و' + fmtRate(rates.subs * g) + ' مشترك بالثانية' +
+        fmtRate(rates.money * g) + ' فلوس و' + fmtRate(rates.subs * g * perkFactor('subs')) + ' مشترك بالثانية' +
         (hot ? '  🔥 ترند ' + ltr('×' + D.trend.multiplier) : '');
       noteEl.classList.toggle('is-hot', hot);
       fill.style.width = (s.level / D.upgrade.maxLevel * 100) + '%';
@@ -737,6 +1083,7 @@
     else if (tab === 'equipment') patchEquipment();
     else if (tab === 'house') patchHouse();
     else if (tab === 'rank') patchRank();
+    else if (tab === 'decisions') patchDecisions();
   }
 
   /* ========== الضغط على زر التصوير ========== */
@@ -784,6 +1131,7 @@
     });
 
     updateTrend();
+    updateDecisions();
     checkGoals();
     updateHeader();
 
@@ -818,6 +1166,12 @@
     });
 
     $('settingsBtn').addEventListener('click', function () { openModal('settingsModal'); });
+
+    $('decisionBanner').addEventListener('click', openDecision);
+    // زر "افتح" داخل تبويب قراراتي (المحتوى يتجدد، فنربطه من فوق)
+    $('panel-decisions').addEventListener('click', function (e) {
+      if (e.target.closest('[data-open-decision]')) openDecision();
+    });
 
     $('soundToggle').addEventListener('click', function () {
       state.soundOn = !state.soundOn;
@@ -883,6 +1237,9 @@
     totalRates: totalRates,
     clickValue: clickValue,
     fmt: fmt,
-    save: save
+    save: save,
+    refIncome: refIncome,
+    clickFactor: function () { return buffFactor('click'); },
+    incomeFactor: function () { return buffFactor('income'); }
   };
 })();

@@ -126,6 +126,13 @@
     <span id="trendTimer" class="trend-timer">60</span>
   </div>
 
+  <button id="decisionBanner" class="decision-banner" hidden>
+    <span id="decisionBannerText">📩 قرار ينتظرك</span>
+    <span class="decision-go">افتح</span>
+  </button>
+
+  <div id="buffStrip" class="buff-strip" hidden></div>
+
   <div class="stage">
     <svg class="house-art" viewBox="0 0 320 150" aria-hidden="true"><use id="houseUse" href="#house-room"/></svg>
     <div id="clickLayer" class="click-layer"></div>
@@ -141,6 +148,7 @@
     <button class="tab" data-tab="equipment" role="tab">المعدات</button>
     <button class="tab" data-tab="house" role="tab">البيت</button>
     <button class="tab" data-tab="rank" role="tab">الترتيب</button>
+    <button class="tab" data-tab="decisions" role="tab">قراراتي</button>
   </nav>
 
   <div class="panels">
@@ -148,6 +156,7 @@
     <div id="panel-equipment" class="panel"></div>
     <div id="panel-house"     class="panel"></div>
     <div id="panel-rank"      class="panel"></div>
+    <div id="panel-decisions" class="panel"></div>
   </div>
 </section>
 
@@ -177,6 +186,23 @@
       <h2 id="goalTitle" class="modal-title">الزر الفضي</h2>
       <p id="goalBody" class="modal-body"></p>
       <button class="btn btn-primary btn-block" data-close>فخر 🔥</button>
+    </div>
+  </div>
+
+  <div id="decisionModal" class="modal" hidden>
+    <div class="modal-card decision-card">
+      <div id="decisionEmoji" class="modal-emoji">📩</div>
+      <h2 id="decisionTitle" class="modal-title"></h2>
+      <p id="decisionText" class="modal-body"></p>
+
+      <div id="decisionChoices" class="choice-list"></div>
+      <button id="decisionLater" class="btn btn-ghost btn-block" data-close>لاحقًا</button>
+
+      <div id="decisionResult" hidden>
+        <p id="decisionOutcome" class="decision-outcome"></p>
+        <ul id="decisionEffects" class="effect-list"></ul>
+        <button class="btn btn-primary btn-block" data-close>تمام</button>
+      </div>
     </div>
   </div>
 

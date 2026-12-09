@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d0d12">
+<title>اصنع كلانك</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ مكتبة الأشكال (SVG) ============ -->
+<svg class="svg-defs" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="logo-shield" viewBox="0 0 100 100">
+      <path d="M50 6 L88 20 V50 C88 73 71 88 50 95 C29 88 12 73 12 50 V20 Z"/>
+    </symbol>
+    <symbol id="logo-crown" viewBox="0 0 100 100">
+      <path d="M12 76 L20 26 L36 46 L50 18 L64 46 L80 26 L88 76 Z"/>
+      <rect x="12" y="80" width="76" height="9" rx="3"/>
+    </symbol>
+    <symbol id="logo-star" viewBox="0 0 100 100">
+      <path d="M50 8 L61 38 L94 38 L67 57 L77 89 L50 70 L23 89 L33 57 L6 38 L39 38 Z"/>
+    </symbol>
+    <symbol id="logo-bolt" viewBox="0 0 100 100">
+      <path d="M58 6 L24 56 L45 56 L37 94 L76 42 L54 42 L66 6 Z"/>
+    </symbol>
+    <symbol id="logo-fire" viewBox="0 0 100 100">
+      <path d="M50 6 C66 28 78 42 70 62 C66 74 58 82 50 94 C42 82 34 74 30 62 C24 46 34 38 38 28 C42 40 50 44 52 34 C54 24 48 16 50 6 Z"/>
+    </symbol>
+    <symbol id="logo-falcon" viewBox="0 0 100 100">
+      <path d="M50 20 C34 24 20 38 10 62 C24 54 36 50 46 54 L46 86 L54 86 L54 54 C64 50 76 54 90 62 C80 38 66 24 50 20 Z"/>
+      <circle cx="50" cy="13" r="8"/>
+    </symbol>
+
+    <!-- خلفية البيت: غرفة -->
+    <symbol id="house-room" viewBox="0 0 320 150">
+      <rect width="320" height="150" fill="#161620"/>
+      <rect x="0" y="112" width="320" height="38" fill="#241d18"/>
+      <rect x="28" y="52" width="66" height="48" rx="4" fill="#1f2430" stroke="#3a4152" stroke-width="2"/>
+      <rect x="36" y="60" width="50" height="28" rx="2" fill="#2b3346"/>
+      <rect x="44" y="100" width="34" height="12" fill="#2a2a36"/>
+      <rect x="150" y="76" width="74" height="36" rx="4" fill="#2a2230"/>
+      <rect x="240" y="40" width="54" height="40" rx="3" fill="#1d2130" stroke="#39405060" stroke-width="2"/>
+      <circle cx="267" cy="60" r="9" fill="#39405080"/>
+    </symbol>
+
+    <!-- خلفية البيت: استوديو -->
+    <symbol id="house-studio" viewBox="0 0 320 150">
+      <rect width="320" height="150" fill="#12121c"/>
+      <rect x="0" y="112" width="320" height="38" fill="#2a211a"/>
+      <rect x="0" y="0" width="320" height="112" fill="url(#studioGlow)"/>
+      <rect x="22" y="40" width="86" height="60" rx="5" fill="#1b2130" stroke="#4b5570" stroke-width="2"/>
+      <rect x="30" y="48" width="70" height="38" rx="2" fill="#31405f"/>
+      <rect x="124" y="56" width="52" height="44" rx="4" fill="#1b2130" stroke="#4b5570" stroke-width="2"/>
+      <rect x="131" y="63" width="38" height="26" rx="2" fill="#31405f"/>
+      <path d="M212 100 L232 100 L228 58 L216 58 Z" fill="#3a3a4a"/>
+      <circle cx="222" cy="50" r="15" fill="#ffd76a" opacity="0.85"/>
+      <path d="M268 100 L288 100 L284 62 L272 62 Z" fill="#3a3a4a"/>
+      <circle cx="278" cy="54" r="13" fill="#ffd76a" opacity="0.6"/>
+      <rect x="20" y="108" width="280" height="6" rx="3" fill="#4b5570" opacity="0.5"/>
+    </symbol>
+
+    <radialGradient id="studioGlow" cx="70%" cy="30%" r="80%">
+      <stop offset="0%" stop-color="#ffd76a" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#ffd76a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+</svg>
+
+<!-- ============ شاشة البداية ============ -->
+<section id="setupScreen" class="screen is-active">
+  <div class="setup-wrap">
+    <h1 class="setup-title">اصنع كلانك</h1>
+    <p class="setup-sub">ابدأ من غرفة صغيرة… ووصّل كلانك للمليون.</p>
+
+    <label class="field-label" for="clanNameInput">اسم الكلان</label>
+    <input id="clanNameInput" class="text-input" type="text" maxlength="18"
+           placeholder="اكتب اسم كلانك" autocomplete="off">
+    <p id="nameError" class="field-error" hidden>اكتب اسم الكلان أولًا</p>
+
+    <div class="field-label">لون الكلان</div>
+    <div id="colorPicker" class="picker picker-colors"></div>
+
+    <div class="field-label">الشعار</div>
+    <div id="logoPicker" class="picker picker-logos"></div>
+
+    <button id="startBtn" class="btn btn-primary btn-block">يلا نبدأ 🚀</button>
+  </div>
+</section>
+
+<!-- ============ الشاشة الرئيسية ============ -->
+<section id="gameScreen" class="screen">
+
+  <header class="topbar">
+    <div class="clan-id">
+      <svg class="clan-logo" viewBox="0 0 100 100" aria-hidden="true"><use id="clanLogoUse" href="#logo-shield"/></svg>
+      <div class="clan-meta">
+        <div id="clanNameOut" class="clan-name">كلاني</div>
+        <div id="clanRankOut" class="clan-rank">المركز —</div>
+      </div>
+      <button id="settingsBtn" class="icon-btn" aria-label="الإعدادات">⚙️</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <span class="stat-label">💰 فلوس</span>
+        <strong id="moneyOut" class="stat-value">0</strong>
+      </div>
+      <div class="stat">
+        <span class="stat-label">👥 مشتركين</span>
+        <strong id="subsOut" class="stat-value">0</strong>
+      </div>
+      <div class="stat">
+        <span class="stat-label">⚡ بالثانية</span>
+        <strong id="rateOut" class="stat-value">0</strong>
+      </div>
+    </div>
+  </header>
+
+  <div id="trendBanner" class="trend-banner" hidden>
+    <span id="trendText">🔥 ترند</span>
+    <span id="trendTimer" class="trend-timer">60</span>
+  </div>
+
+  <div class="stage">
+    <svg class="house-art" viewBox="0 0 320 150" aria-hidden="true"><use id="houseUse" href="#house-room"/></svg>
+    <div id="clickLayer" class="click-layer"></div>
+    <button id="recordBtn" class="record-btn">
+      <span class="record-emoji">🎬</span>
+      <span class="record-text">صوّر فيديو</span>
+      <span id="perClickOut" class="record-sub">+1 💰</span>
+    </button>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab is-active" data-tab="members" role="tab">الأعضاء</button>
+    <button class="tab" data-tab="equipment" role="tab">المعدات</button>
+    <button class="tab" data-tab="house" role="tab">البيت</button>
+    <button class="tab" data-tab="rank" role="tab">الترتيب</button>
+  </nav>
+
+  <div class="panels">
+    <div id="panel-members"   class="panel is-active"></div>
+    <div id="panel-equipment" class="panel"></div>
+    <div id="panel-house"     class="panel"></div>
+    <div id="panel-rank"      class="panel"></div>
+  </div>
+</section>
+
+<!-- ============ النوافذ ============ -->
+<div id="modalRoot" class="modal-root" hidden>
+
+  <div id="offlineModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-emoji">🎉</div>
+      <h2 class="modal-title">رجعت!</h2>
+      <p class="modal-body">كلانك جمع لك وأنت غايب</p>
+      <div class="offline-grid">
+        <div><span class="stat-label">💰 فلوس</span><strong id="offlineMoney">0</strong></div>
+        <div><span class="stat-label">👥 مشتركين</span><strong id="offlineSubs">0</strong></div>
+      </div>
+      <p id="offlineTime" class="modal-note"></p>
+      <button class="btn btn-primary btn-block" data-close>تمام 👍</button>
+    </div>
+  </div>
+
+  <div id="goalModal" class="modal" hidden>
+    <div class="modal-card goal-card">
+      <svg id="goalPlaque" class="goal-plaque" viewBox="0 0 120 120" aria-hidden="true">
+        <rect x="8" y="8" width="104" height="104" rx="14" fill="var(--plaque-bg)" stroke="var(--plaque-edge)" stroke-width="3"/>
+        <path d="M44 36 L84 60 L44 84 Z" fill="#ffffff"/>
+      </svg>
+      <h2 id="goalTitle" class="modal-title">الزر الفضي</h2>
+      <p id="goalBody" class="modal-body"></p>
+      <button class="btn btn-primary btn-block" data-close>فخر 🔥</button>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal" hidden>
+    <div class="modal-card">
+      <h2 class="modal-title">الإعدادات</h2>
+      <button id="soundToggle" class="row-btn">
+        <span>🔊 الصوت</span><strong id="soundState">مشغّل</strong>
+      </button>
+      <button id="resetBtn" class="row-btn row-danger">
+        <span>🗑️ إعادة تعيين اللعبة</span><strong>تصفير</strong>
+      </button>
+      <button class="btn btn-ghost btn-block" data-close>إغلاق</button>
+    </div>
+  </div>
+
+  <div id="confirmModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-emoji">⚠️</div>
+      <h2 class="modal-title">متأكد؟</h2>
+      <p class="modal-body">راح تنمسح كل بياناتك: الفلوس والمشتركين والأعضاء والمعدات. ما فيه رجعة.</p>
+      <button id="confirmResetBtn" class="btn btn-danger btn-block">إي، صفّر كل شي</button>
+      <button class="btn btn-ghost btn-block" data-close>لا، رجوع</button>
+    </div>
+  </div>
+
+</div>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

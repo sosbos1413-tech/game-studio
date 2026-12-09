@@ -71,7 +71,7 @@ var GAME_DATA = {
      perLevelIncrease = زيادة كل مستوى (0.10 = +10% من الدخل الأساسي لكل مستوى)
                         خلّها 0 إذا تبي الدخل يزيد فقط كل ٢٥ مستوى */
   upgrade: {
-    costGrowth: 1.15,
+    costGrowth: 1.10,
     perLevelIncrease: 0.10,
     doubleEvery: 25,
     maxLevel: 100

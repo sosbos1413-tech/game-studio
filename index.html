@@ -13944,5 +13944,117 @@ body[data-phase="preprod"]    #preprodScreen    .phase-kicker>span:first-child{d
 })();
 </script>
 
+
+<style id="v101PagesStyles">
+/* V101 — الاستوديو صفحات، لا صفحة واحدة طويلة */
+.v101-tabs{display:flex;gap:6px;margin:10px 0 12px;padding:5px;border-radius:16px;
+  background:var(--c-panel,#1b1522);border:1px solid var(--c-line,rgba(255,255,255,.12))}
+.v101-tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:9px 4px;border:0;border-radius:12px;background:transparent;color:var(--muted,#b9aea0);
+  font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;transition:background .18s,color .18s}
+.v101-tab span{font-size:18px;line-height:1}
+.v101-tab.on{background:var(--c-accent,#7346B8);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.v101-tab:focus-visible{outline:2px solid var(--c-accent,#7346B8);outline-offset:2px}
+.v101-tab .v101-dot{position:absolute}
+/* الرئيسية: مشهد أقصر حتى يظهر مركز القيادة وزر «إنشاء لعبة» من أول شاشة */
+#studioScreen[data-v101-tab="home"] #studioOfficeHero .office-scene{height:190px}
+#studioScreen[data-v101-tab="home"] #studioOfficeHero .office-overlay p{display:none}
+#studioScreen[data-v101-tab="home"] .office-quick-stats{margin-top:8px}
+#studioScreen[data-v101-tab="home"] .v168-command-head p,#studioScreen[data-v101-tab="home"] .v168-version-chip{display:none}
+#studioScreen[data-v101-tab="home"] .v168-command{padding-top:12px}
+/* الأزرار أولًا، والحالة بعدها: الإجراء الأهم يظهر من أول شاشة */
+#studioScreen[data-v101-tab="home"] .v168-command{display:flex;flex-direction:column}
+#studioScreen[data-v101-tab="home"] .v168-command>*{order:5}
+#studioScreen[data-v101-tab="home"] .v168-command>.v168-command-head{order:0}
+#studioScreen[data-v101-tab="home"] .v168-command>.v168-launch-grid{order:1}
+#studioScreen[data-v101-tab="home"] .v168-command>.v168-more-strip{order:2}
+#studioScreen[data-v101-tab="home"] .v168-command>.v168-rescue{order:3}
+#studioScreen[data-v101-tab="home"] .v168-command>.v1681-active-sale{order:4}
+#studioScreen[data-v101-tab="home"] .v168-command>.v168-live-strip{order:6}
+/* الرئيسية: بدون بطاقتي الموسم والوقت */
+#studioScreen[data-v101-tab="home"]>#v19SeasonHub,
+#studioScreen[data-v101-tab="home"]>#v96TimeCard{display:none!important}
+/* الصفحات الأخرى: فقط المشهد المصغّر عن طريق الإخفاء + الأرقام + التبويب + الصفحة المختارة */
+#studioScreen[data-v101-tab="season"]>*:not(#studioOfficeHero):not(.office-quick-stats):not(.v19-tut-tip):not(#v101Tabs):not(#v19SeasonHub),
+#studioScreen[data-v101-tab="time"]>*:not(#studioOfficeHero):not(.office-quick-stats):not(.v19-tut-tip):not(#v101Tabs):not(#v96TimeCard){display:none!important}
+/* خارج الرئيسية نخفي المشهد الكبير — الصفحة تبدأ مباشرة بالمحتوى */
+#studioScreen[data-v101-tab="season"]>#studioOfficeHero,
+#studioScreen[data-v101-tab="time"]>#studioOfficeHero{display:none!important}
+#studioScreen[data-v101-tab="season"]>#v19SeasonHub,
+#studioScreen[data-v101-tab="time"]>#v96TimeCard{animation:v101In .22s ease-out}
+@keyframes v101In{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#studioScreen>*{animation:none!important}}
+</style>
+
+<script id="v101StudioPages">
+(function(){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const LS='v101StudioTab';
+  const TABS=[['home','🏠','الرئيسية'],['season','🏆','الموسم والمهام'],['time','⏩','الوقت']];
+  let cur='home';
+
+  function screen(){return $('studioScreen')}
+  function build(){
+    const s=screen(); if(!s)return null;
+    let bar=$('v101Tabs');
+    if(!bar){
+      bar=document.createElement('div');
+      bar.id='v101Tabs';bar.className='v101-tabs';bar.setAttribute('role','tablist');
+      bar.innerHTML=TABS.map(([k,i,l])=>
+        `<button type="button" class="v101-tab" role="tab" data-v101-tab="${k}" aria-selected="false"><span aria-hidden="true">${i}</span>${l}</button>`).join('');
+      bar.querySelectorAll('.v101-tab').forEach(b=>b.addEventListener('click',()=>show(b.dataset.v101Tab,true)));
+    }
+    // دائمًا مباشرةً تحت شريط الأرقام (الكتل الأخرى تُحقن بعده بوقت لاحق)
+    const quick=s.querySelector('.office-quick-stats');
+    if(quick&&quick.nextElementSibling!==bar) quick.after(bar);
+    return bar;
+  }
+  function show(tab,user){
+    if(!TABS.some(t=>t[0]===tab))tab='home';
+    cur=tab;
+    const s=screen(); if(!s)return;
+    s.dataset.v101Tab=tab;
+    const bar=build();
+    if(bar)bar.querySelectorAll('.v101-tab').forEach(b=>{
+      const on=b.dataset.v101Tab===tab;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false');
+    });
+    if(user){
+      try{sessionStorage.setItem(LS,tab)}catch(e){}
+      try{sfx('select')}catch(e){}
+      s.scrollIntoView&&window.scrollTo({top:0,behavior:'smooth'});
+    }
+    // مشهد 3D كان مخفيًا: أعد قياسه عند العودة
+    setTimeout(()=>window.dispatchEvent(new Event('resize')),60);
+  }
+
+  // عند دخول الاستوديو من شاشة أخرى (بعد إصدار لعبة مثلًا) ابدأ من الرئيسية
+  const setPhaseBase=window.setPhase||setPhase;
+  window.setPhase=setPhase=function(p){
+    const prev=document.body.dataset.phase;
+    const r=setPhaseBase.apply(this,arguments);
+    try{ if(p==='studio'&&prev!=='studio') show('home'); }catch(e){}
+    return r;
+  };
+
+  const renderStudioBase=window.renderStudio||renderStudio;
+  window.renderStudio=renderStudio=function(){
+    const r=renderStudioBase.apply(this,arguments);
+    try{ build(); show(cur); }catch(e){}
+    return r;
+  };
+
+  // الكتل (الموسم، الوقت، القيادة) تُحقن متأخرة: أبقِ التبويب في مكانه
+  function watch(){
+    const s=screen(); if(!s)return;
+    new MutationObserver(()=>{ try{build()}catch(e){} }).observe(s,{childList:true});
+    build(); show('home');
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watch);else watch();
+
+  window.v101ShowStudioTab=show;
+})();
+</script>
+
 </body>
 </html>
